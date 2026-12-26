@@ -1,0 +1,265 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8">
+<title>Swiss Pension Tool – Bericht ({{ data.name }})</title>
+<style>
+@page{size:A4 landscape;margin:9mm 10mm}
+*{box-sizing:border-box}
+body{font-family:Inter,Arial,sans-serif;color:#14213d;margin:0;background:#fff;font-size:10px;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.report{max-width:1280px;margin:0 auto}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding:8px 14px;background:#f1f5f9;border-radius:10px}
+.toolbar .hint{font-size:11px;color:#475569}
+.toolbar .btns{display:flex;gap:8px}
+.toolbar button{background:#1a6b5a;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-weight:700;font-size:11.5px;cursor:pointer}
+.toolbar button.sec{background:#475569}
+@media print{.toolbar{display:none!important}}
+.hero{background:linear-gradient(135deg,#0f5244 0%,#1a6b5a 65%,#1f7a67 100%);color:#fff;border-radius:12px;padding:12px 18px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.hero h1{margin:0 0 2px;font-size:19px}
+.hero .sub{color:#d1fae5;font-size:11px}
+.hero .meta{text-align:right;font-size:10px;color:#ecfdf5;line-height:1.45}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.kpi{border:1px solid #cbd5e1;border-radius:10px;padding:8px 11px;background:#f8fafc}
+.kpi.highlight{border:1.5px solid #1a6b5a;background:#f0fdf4}
+.kpi.warn{border:1.5px solid #dc2626;background:#fef2f2}
+.kpi.blue{border:1.5px solid #1e40af;background:#eff6ff}
+.kpi-label{font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#475569;font-weight:700;margin-bottom:3px}
+.kpi-value{font-size:16px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
+.kpi-sub{font-size:8.5px;color:#64748b;margin-top:2px}
+.ok{color:#15803d}.bad{color:#b91c1c}
+.main-split{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;align-items:start;margin-bottom:10px}
+.col-panel{border:1.5px solid #cbd5e1;border-radius:12px;padding:11px 13px;background:#fff}
+.col-panel.vorsorge-panel{border-color:#0f5244;background:#fcfffd}
+.col-panel.vermoegen-panel{border-color:#1e40af;background:#fcfdff}
+.panel-header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f5244;padding-bottom:5px;margin-bottom:8px}
+.vermoegen-panel .panel-header{border-bottom-color:#1e40af}
+.panel-title{font-size:12.5px;font-weight:800;text-transform:uppercase;color:#0f5244}
+.vermoegen-panel .panel-title{color:#1e40af}
+.panel-badge{font-size:9px;font-weight:700;padding:2px 8px;border-radius:999px;background:#e8f5f1;color:#0f5244}
+.vermoegen-panel .panel-badge{background:#eff6ff;color:#1e40af}
+.sub-title{font-size:9.5px;font-weight:800;text-transform:uppercase;color:#334155;margin:10px 0 4px;padding-bottom:2px;border-bottom:1px solid #cbd5e1}
+.sub-title:first-of-type{margin-top:0}
+table{width:100%;border-collapse:collapse;font-size:9.3px}
+th{background:#f1f5f9;color:#1e293b;text-align:left;padding:4px 6px;font-size:8.5px;font-weight:700;border-bottom:1px solid #94a3b8}
+td{padding:3.8px 6px;border-bottom:1px solid #e2e8f0}
+tr:nth-child(even) td{background:#f8fafc}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.subtotal td{font-weight:700;background:#ecfdf5!important;border-top:1px solid #94a3b8;border-bottom:1px solid #94a3b8}
+.vermoegen-panel .subtotal td{background:#eff6ff!important}
+.total td{font-weight:800;border-top:1.5px solid #0f172a;border-bottom:1.5px solid #0f172a;background:#e2e8f0!important;font-size:9.8px}
+.muted-cell{color:#64748b;font-size:8.5px}
+.note-box{margin-top:8px;padding:7px 9px;border-radius:8px;background:#f1f5f9;font-size:9px;color:#334155;line-height:1.45}
+.footer{padding-top:4px;border-top:1px solid #cbd5e1;color:#64748b;font-size:8.5px;display:flex;justify-content:space-between}
+</style>
+</head><body>
+<div class="report">
+  <div class="toolbar">
+    <span class="hint">Tipp: Im Druckdialog Querformat (A4 Landscape) wählen — links Vorsorge &amp; Rente, rechts freies Vermögen.</span>
+    <div class="btns">
+      <button class="sec" onclick="window.close()">Schliessen</button>
+      <button onclick="window.print()">Als PDF speichern / Drucken</button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div>
+      <h1>Vorsorge- &amp; Vermögensbericht</h1>
+      <div class="sub">Szenario: <b>{{ data.name }}</b> · Geburtsdatum: {{ format_date_ch(data.birth_date) }}</div>
+    </div>
+    <div class="meta">
+      <div>Ordentliche Pensionierung: <b>{{ result.pension_date_formatted }}</b> (Alter {{ result.pension_age }})</div>
+      <div>Restlaufzeit: <b>{{ result.days_to_pension }} Tage</b> · Erstellt am {{ created }}</div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi highlight">
+      <div class="kpi-label">Total Rente / Monat (aus Vorsorge)</div>
+      <div class="kpi-value ok">CHF {{ result.total_available_month }}</div>
+      <div class="kpi-sub">Wunschrente: CHF {{ chf(data.expenses) }}/Mt.</div>
+    </div>
+    <div class="kpi {% if result.monthly_gap <= 0 %}highlight{% else %}warn{% endif %}">
+      <div class="kpi-label">Vergleich zur Wunschrente</div>
+      <div class="kpi-value {% if result.monthly_gap <= 0 %}ok{% else %}bad{% endif %}">{{ result.wunschrente_compare }}</div>
+      <div class="kpi-sub">{% if result.monthly_gap <= 0 %}Monatlicher Überschuss{% else %}Monatliche Lücke{% endif %}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Vorsorgekapital (PK + 3a + 3b Netto)</div>
+      <div class="kpi-value">CHF {{ result.breakdown_total_net }}</div>
+      <div class="kpi-sub">Kapital reicht bis Alter <b>{{ result.last_age }}{% if result.last_age >= 100 %}+{% endif %}</b></div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-label">Freies Nettovermögen bei Pension</div>
+      <div class="kpi-value">CHF {{ result.net_worth_retirement }}</div>
+      <div class="kpi-sub">Heute: CHF {{ result.net_worth_today }} (Depots, Konto, Immo)</div>
+    </div>
+  </div>
+
+  <div class="main-split">
+    <div class="col-panel vorsorge-panel">
+      <div class="panel-header">
+        <span class="panel-title">1. Vorsorge &amp; Rente (Säule 1, 2 &amp; 3)</span>
+        <span class="panel-badge">AHV · PK · Säule 3a &amp; 3b</span>
+      </div>
+
+      <div class="sub-title">A) Altersguthaben &amp; Kapitalbezug (Säule 2 &amp; 3)</div>
+      <table>
+        <tr><th>Vorsorgegefäss</th><th class="num">Heute</th><th class="num">Bei Pension</th><th class="num">Steuern</th><th class="num">Netto Kapital</th><th>Hinweis</th></tr>
+        <tr>
+          <td>Pensionskasse</td>
+          <td class="num">{{ result.pk_capital_today_manual }}</td>
+          <td class="num">{{ result.pk_pension }}</td>
+          <td class="num">{{ result.pk_tax }}</td>
+          <td class="num">{{ result.pk_net }}</td>
+          <td class="muted-cell">{{ pk1_note }}</td>
+        </tr>
+        {% if data.pk2_capital > 0 or data.pk2_capital_today_manual > 0 %}
+        <tr>
+          <td>Kader-Pensionskasse</td>
+          <td class="num">{{ result.pk2_capital_today_manual }}</td>
+          <td class="num">{{ result.pk2_pension }}</td>
+          <td class="num">{{ result.pk2_tax }}</td>
+          <td class="num">{{ result.pk2_net }}</td>
+          <td class="muted-cell">{{ pk2_note }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td>Säule 3a (5 Konten gestaffelt)</td>
+          <td class="num">{{ result.pillar3a_today }}</td>
+          <td class="num">{{ result.pillar3a_pension_gross }}</td>
+          <td class="num">{{ result.tax_3a }}</td>
+          <td class="num">{{ result.pillar3a_net }}</td>
+          <td class="muted-cell">{{ percent_value(data.pillar3a_payout_tax_rate) }}% Steuer · {{ percent_value(data.pillar3a_return_rate) }}% Rendite</td>
+        </tr>
+        <tr>
+          <td>Säule 3b (freie Vorsorge)</td>
+          <td class="num">{{ result.pillar3b_today }}</td>
+          <td class="num">{{ result.pillar3b_pension_gross }}</td>
+          <td class="num">0</td>
+          <td class="num">{{ result.pillar3b_pension_gross }}</td>
+          <td class="muted-cell">steuerfrei · {{ percent_value(data.pillar3b_return_rate) }}% Rendite</td>
+        </tr>
+        <tr class="subtotal">
+          <td>Total Vorsorgekapital</td>
+          <td class="num">{{ result.total_pension_assets }}</td>
+          <td class="num">{{ result.total_pension_assets_pension }}</td>
+          <td class="num">{{ result.total_tax }}</td>
+          <td class="num">{{ result.breakdown_total_net }}</td>
+          <td class="muted-cell">{% if pk_rent_capital_total > 0 %}zzgl. {{ chf(pk_rent_capital_total) }} verrentet{% endif %}</td>
+        </tr>
+      </table>
+
+      <div class="sub-title">B) Monatliche Rente &amp; Verzehr aus Vorsorge</div>
+      <table>
+        <tr><th>Einkommensquelle</th><th class="num">CHF / Monat</th><th class="num">CHF / Jahr</th><th class="num">Anteil</th></tr>
+        <tr>
+          <td>AHV-Altersrente <span class="muted-cell">(inkl. 13. Rente)</span></td>
+          <td class="num">{{ chf(data.ahv) }}</td>
+          <td class="num">{{ chf(data.ahv * 12) }}</td>
+          <td class="num">{{ pct_ahv }}%</td>
+        </tr>
+        <tr>
+          <td>Pensionskasse Rente <span class="muted-cell">({{ pk1_rent_info }})</span></td>
+          <td class="num">{{ chf(pk1_month) }}</td>
+          <td class="num">{{ chf(pk1_month * 12) }}</td>
+          <td class="num">{{ pct_pk1 }}%</td>
+        </tr>
+        {% if pk2_month > 0 or data.pk2_capital > 0 or data.pk2_capital_today_manual > 0 %}
+        <tr>
+          <td>Kader-PK Rente <span class="muted-cell">({{ pk2_rent_info }})</span></td>
+          <td class="num">{{ chf(pk2_month) }}</td>
+          <td class="num">{{ chf(pk2_month * 12) }}</td>
+          <td class="num">{{ pct_pk2 }}%</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td>Monatlicher Kapitalverzehr <span class="muted-cell">(über {{ data.target_years | int }} Jahre)</span></td>
+          <td class="num">{{ result.capital_monthly_income }}</td>
+          <td class="num">{{ chf(cap_month_num * 12) }}</td>
+          <td class="num">{{ pct_cap }}%</td>
+        </tr>
+        <tr class="total">
+          <td>Total Rente pro Monat</td>
+          <td class="num">{{ result.total_available_month }}</td>
+          <td class="num">{{ chf(total_month_num * 12) }}</td>
+          <td class="num">100%</td>
+        </tr>
+      </table>
+
+      <div class="note-box">
+        <b>Vergleich zur Wunschrente (CHF {{ chf(data.expenses) }}/Mt.):</b>
+        <span class="{% if result.monthly_gap <= 0 %}ok{% else %}bad{% endif %}"><b>{{ result.wunschrente_compare }}</b></span>
+        · Kapital reicht bei Wunschrente bis <b>Alter {{ result.last_age }}{% if result.last_age >= 100 %}+{% endif %}</b>.
+      </div>
+    </div>
+
+    <div class="col-panel vermoegen-panel">
+      <div class="panel-header">
+        <span class="panel-title">2. Vermögen (ohne Vorsorge)</span>
+        <span class="panel-badge">Depots · Sparkonto · Immobilien</span>
+      </div>
+
+      <div class="sub-title">Vermögensentwicklung bis zur Pensionierung</div>
+      <table>
+        <tr><th>Position</th><th class="num">Heute</th><th class="num">Veränderung</th><th class="num">Bei Pension</th></tr>
+        <tr>
+          <td>Depots / Investitionen</td>
+          <td class="num">{{ result.investments_today }}</td>
+          <td class="num">{{ result.investments_gain }}</td>
+          <td class="num">{{ result.investments_pension }}</td>
+        </tr>
+        <tr>
+          <td>Sparkonto / Liquidität</td>
+          <td class="num">{{ result.savings_account_today }}</td>
+          <td class="num">{{ result.savings_account_gain }}</td>
+          <td class="num">{{ result.savings_account_pension }}</td>
+        </tr>
+        <tr>
+          <td>Immobilienwert</td>
+          <td class="num">{{ result.real_estate_value }}</td>
+          <td class="num">{{ result.real_estate_gain }}</td>
+          <td class="num">{{ result.real_estate_future }}</td>
+        </tr>
+        <tr>
+          <td>Hypothek</td>
+          <td class="num">- {{ result.mortgage }}</td>
+          <td class="num">{{ result.mortgage_change }}</td>
+          <td class="num">- {{ result.mortgage_future }}</td>
+        </tr>
+        <tr class="subtotal">
+          <td>Immobilien-Eigenkapital</td>
+          <td class="num">{{ result.real_estate_equity }}</td>
+          <td class="num">{{ result.equity_gain }}</td>
+          <td class="num">{{ result.real_estate_equity_future }}</td>
+        </tr>
+        <tr class="total">
+          <td>Nettovermögen (ohne Vorsorge)</td>
+          <td class="num">{{ result.net_worth_today }}</td>
+          <td class="num">{{ result.net_worth_gain }}</td>
+          <td class="num">{{ result.net_worth_retirement }}</td>
+        </tr>
+      </table>
+
+      <div class="sub-title">Hinterlegte Annahmen im freien Vermögen</div>
+      <table>
+        <tr><th>Anlageklasse</th><th class="num">Sparrate / Amortisation</th><th class="num">Rendite / Wachstum</th></tr>
+        <tr><td>Depots / Investitionen</td><td class="num">CHF {{ chf(data.saving_investments) }} / Monat</td><td class="num">{{ percent_value(data.investments_return_rate) }}% p.a.</td></tr>
+        <tr><td>Sparkonto</td><td class="num">CHF {{ chf(data.saving_savings_account) }} / Monat</td><td class="num">{{ percent_value(data.savings_account_return_rate) }}% p.a.</td></tr>
+        <tr><td>Immobilie &amp; Hypothek</td><td class="num">Amortisation CHF {{ chf(data.mortgage_amortization_yearly) }} / Jahr</td><td class="num">Wertsteigerung {{ percent_value(data.real_estate_growth_rate) }}% p.a.</td></tr>
+      </table>
+
+      <div class="note-box">
+        <b>Immobilien-Status bei Pension:</b>
+        {% if data.sell_property_at_retirement == 1 %}
+        Verkauf aktiviert — Nettoerlös (<b>CHF {{ result.real_estate_equity_future }}</b>) wird links dem Verzehrkapital zugerechnet.
+        {% else %}
+        Bleibt im Eigentum — das freie Nettovermögen (<b>CHF {{ result.net_worth_retirement }}</b>) bleibt vollständig als Reserve erhalten.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Swiss Pension Tool · Planungs- und Vergleichshilfe (keine Steuer-, Rechts- oder Finanzberatung)</span>
+    <span>Links: Vorsorge &amp; Rente (Säule 1–3) · Rechts: Freies Vermögen (Stichtag 01.01.{{ now.split('.')[2] }})</span>
+  </div>
+</div>
+<script>document.title = "Swiss Pension Tool - {{ data.name }}";</script>
+</body></html>
