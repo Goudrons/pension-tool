@@ -26,6 +26,7 @@ os.chdir(DATA_DIR)
 import app as pension_app
 
 pension_app.app.template_folder = os.path.join(BASE_DIR, "templates")
+pension_app.app.static_folder = os.path.join(BASE_DIR, "static")
 
 def clear_seed_scenarios_once():
     marker = os.path.join(DATA_DIR, ".clean_init_done")

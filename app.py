@@ -19,24 +19,36 @@ def tausend_filter(value):
     except:
         return value
 
-# Brute-Force Schutz
-from collections import defaultdict
+# Brute-Force Schutz (SQLite, Multi-Worker-sicher)
 import time
-login_attempts = defaultdict(list)
 MAX_ATTEMPTS = 5
 LOCKOUT_TIME = 900  # 15 Minuten
 
+def _bf_conn():
+    c = sqlite3.connect(DB_PATH)
+    c.execute("CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, ts REAL NOT NULL)")
+    return c
+
 def is_locked_out(ip):
     now = time.time()
-    attempts = [t for t in login_attempts[ip] if now - t < LOCKOUT_TIME]
-    login_attempts[ip] = attempts
-    return len(attempts) >= MAX_ATTEMPTS
+    c = _bf_conn()
+    c.execute("DELETE FROM login_attempts WHERE ts < ?", (now - LOCKOUT_TIME,))
+    cnt = c.execute("SELECT COUNT(*) FROM login_attempts WHERE ip = ?", (ip,)).fetchone()[0]
+    c.commit()
+    c.close()
+    return cnt >= MAX_ATTEMPTS
 
 def record_attempt(ip):
-    login_attempts[ip].append(time.time())
+    c = _bf_conn()
+    c.execute("INSERT INTO login_attempts (ip, ts) VALUES (?, ?)", (ip, time.time()))
+    c.commit()
+    c.close()
 
 def clear_attempts(ip):
-    login_attempts[ip] = []
+    c = _bf_conn()
+    c.execute("DELETE FROM login_attempts WHERE ip = ?", (ip,))
+    c.commit()
+    c.close()
 
 app.permanent_session_lifetime = __import__('datetime').timedelta(minutes=60)
 
@@ -48,7 +60,7 @@ def _load_secret_key():
     env_key = os.environ.get("SECRET_KEY", "").strip()
     if env_key:
         return env_key
-    key_file = os.path.join(os.path.dirname(os.environ.get("PENSION_DB_PATH", "pension.db")), ".secret_key")
+    key_file = "/opt/pension-app/.secret_key"
     try:
         if os.path.exists(key_file):
             with open(key_file, "r", encoding="utf-8") as kf:
@@ -64,7 +76,7 @@ def _load_secret_key():
         return secrets.token_hex(32)
 
 app.secret_key = _load_secret_key()
-DB_PATH = os.environ.get("PENSION_DB_PATH", "pension.db")
+DB_PATH = os.environ.get("PENSION_DB_PATH", os.path.expanduser("~/Library/Application Support/PensionTool/pension.db"))
 
 DEFAULTS = {
     "name": "Standard Szenario",
@@ -75,6 +87,7 @@ DEFAULTS = {
     "expenses": 0,
     "ahv": 0,
     "ahv_incomes_json": "{}",
+    "tax_json": "{}",
 
 
     "pk_capital_today_manual": 0,
@@ -100,6 +113,24 @@ DEFAULTS = {
     "saving_3a_frequency_5": "monthly",
     "pillar3a_return_rate": 0,
     "pillar3a_payout_tax_rate": 0,
+    "saving_3a_1": 0,
+    "saving_3a_frequency_1": "monthly",
+    "saving_3a_2": 0,
+    "saving_3a_frequency_2": "monthly",
+    "saving_3a_3": 0,
+    "saving_3a_frequency_3": "monthly",
+    "saving_3a_4": 0,
+    "saving_3a_frequency_4": "monthly",
+    "pillar3a_return_rate_1": 0,
+    "pillar3a_payout_tax_rate_1": 0,
+    "pillar3a_return_rate_2": 0,
+    "pillar3a_payout_tax_rate_2": 0,
+    "pillar3a_return_rate_3": 0,
+    "pillar3a_payout_tax_rate_3": 0,
+    "pillar3a_return_rate_4": 0,
+    "pillar3a_payout_tax_rate_4": 0,
+    "pillar3a_return_rate_5": 0,
+    "pillar3a_payout_tax_rate_5": 0,
 
     "pillar3b": 0,
     "saving_3b": 0,
@@ -125,788 +156,9 @@ DEFAULTS = {
     "notes": "",
 }
 
-STYLE = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap');
-:root{--bg:#f4f6f9;--panel:#ffffff;--border:#e2e8f0;--text:#14213d;--muted:#5a6a85;--blue:#1a6b5a;--green:#1a6b5a;--red:#dc2626;--primary:#1a6b5a;--primary-dark:#134d42;--primary-light:#e8f5f1;--accent:#c8f56a;--surface:#ffffff;--shadow:0 8px 30px rgba(20,33,61,.10)}
-*{box-sizing:border-box}
-body{margin:0;font-family:'Inter',Arial,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
-.wrap{max-width:1320px;margin:0 auto;padding:28px}
-.header{display:block;margin-bottom:0;background:radial-gradient(ellipse 70% 55% at 95% 15%,rgba(200,245,106,.22),transparent),radial-gradient(ellipse 60% 60% at 5% 90%,rgba(26,107,90,.18),transparent),linear-gradient(150deg,#0f5244 0%,#1a6b5a 40%,#1f7a67 100%);padding:24px 28px 0;margin-left:-28px;margin-right:-28px;margin-top:-28px}
-h1{margin:0 0 8px;font-size:34px;letter-spacing:-.03em;font-family:'Sora',Arial,sans-serif;font-weight:800;color:#fff}
-.subtitle{color:rgba(255,255,255,.8);line-height:1.45}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
-.card.green-bg{background:radial-gradient(ellipse 70% 55% at 95% 15%,rgba(200,245,106,.22),transparent),radial-gradient(ellipse 60% 60% at 5% 90%,rgba(26,107,90,.18),transparent),linear-gradient(150deg,#0f5244 0%,#1a6b5a 40%,#1f7a67 100%)!important;border:none!important;padding:36px 18px 18px 18px!important;display:flex;flex-direction:column;gap:18px}
-.card-title{font-size:16px;font-weight:bold;margin-bottom:4px;color:var(--text)}
-.card-subtitle{color:var(--muted);font-size:13px;margin-bottom:16px;line-height:1.4}
-.layout{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
-.field{background:#f8fafc;border:1px solid var(--border);border-radius:14px;padding:13px}
-label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px;line-height:1.35}
-input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--border);background:#fff;color:var(--text);font-size:15px}
-button,.btn{display:inline-block;padding:12px 16px;border:0;border-radius:12px;background:var(--primary);color:white;font-size:15px;cursor:pointer;text-decoration:none;font-weight:bold}
-.btn.gray,button.gray{background:#374151}.btn.red{background:#dc2626}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;position:sticky;bottom:16px;background:rgba(244,246,249,.92);backdrop-filter:blur(8px);border:1px solid var(--border);padding:12px;border-radius:16px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
-.kpi-hero{background:radial-gradient(ellipse 70% 55% at 95% 15%,rgba(200,245,106,.22),transparent),radial-gradient(ellipse 60% 60% at 5% 90%,rgba(26,107,90,.18),transparent),linear-gradient(150deg,#0f5244 0%,#1a6b5a 40%,#1f7a67 100%);margin:-28px -28px 24px -28px;padding:24px 28px 28px;}.kpi-hero .section-divider:before,.kpi-hero .section-divider:after{background:rgba(255,255,255,.3)}.kpi-hero .section-divider span{color:rgba(255,255,255,.85)}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
-.kpi.main{grid-column:span 1;padding:24px;border-color:var(--border)}
-.kpi.sub{grid-column:span 2}
-.kpi-label{color:var(--muted);font-size:13px;margin-bottom:8px}.kpi-value{font-size:28px;font-weight:bold;letter-spacing:-.03em;animation:fadeInUp .4s ease;color:var(--text)}
-@keyframes fadeInUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.kpi.main .kpi-value{font-size:42px}
-@media(max-width:980px){.kpis{grid-template-columns:1fr}.kpi.main,.kpi.sub{grid-column:auto}}
-.ok{color:var(--green)}.bad{color:var(--red)}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:12px;border-bottom:1px solid var(--border)}th{color:var(--muted);font-size:12px;background:#f1f5f9}.num{text-align:right;white-space:nowrap}
-img{width:100%;border-radius:14px;background:white;margin-top:10px}
-.scenario-item{background:#f8fafc;border:1px solid var(--border);border-radius:14px;padding:13px;margin-bottom:10px}
-.scenario-name{font-weight:bold;margin-bottom:8px;color:var(--text)}.scenario-meta{color:var(--muted);font-size:12px;line-height:1.5;margin-bottom:10px}
-.scenario-actions{display:flex;gap:8px}.scenario-actions .btn{padding:7px 10px;font-size:12px;border-radius:9px}
-.topnav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;position:sticky;top:0;z-index:100;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border);padding:10px 0;margin-left:-28px;margin-right:-28px;padding-left:28px;padding-right:28px}
-.loginbox{max-width:420px;margin:90px auto}
-@media(max-width:980px){.layout{grid-template-columns:1fr}.header{flex-direction:column}}
+STYLE = "<link rel=\"stylesheet\" href=\"/static/style.css\">"
 
-input[type=number]{
-  appearance:textfield;
-}
-input[type=number]::-webkit-outer-spin-button,
-input[type=number]::-webkit-inner-spin-button{
-  -webkit-appearance:none;
-  margin:0;
-}
-
-
-/* Mobile Optimierung */
-@media(max-width:768px){
-  body{
-    overflow-x:hidden;
-  }
-
-  .wrap{
-    padding:14px;
-    max-width:100%;
-  }
-
-  .header{
-    flex-direction:column;
-    gap:14px;
-    margin-bottom:16px;
-  }
-
-  h1{
-    font-size:26px;
-    line-height:1.15;
-  }
-
-  .subtitle{
-    font-size:14px;
-  }
-
-  .topnav{
-    width:100%;
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:8px;
-  }
-
-  .topnav .btn{
-    width:100%;
-    text-align:center;
-    padding:12px 10px;
-    font-size:14px;
-  }
-
-  .layout{
-    display:block;
-  }
-
-  aside.card{
-    margin-bottom:16px;
-  }
-
-  .card{
-    border-radius:16px;
-    padding:14px;
-  }
-
-  .grid{
-    grid-template-columns:1fr;
-    gap:10px;
-  }
-
-  .field{
-    padding:12px;
-  }
-
-  label{
-    font-size:13px;
-  }
-
-  input, select{
-    min-height:46px;
-    font-size:16px;
-  }
-
-  button, .btn{
-    min-height:44px;
-    font-size:15px;
-  }
-
-  .actions{
-    position:static;
-    display:grid;
-    grid-template-columns:1fr;
-    gap:10px;
-    margin-top:16px;
-  }
-
-  .actions button,
-  .actions .btn{
-    width:100%;
-    text-align:center;
-  }
-
-  .kpis{
-    grid-template-columns:1fr;
-    gap:10px;
-  }
-
-  .kpi,
-  .kpi.main,
-  .kpi.sub{
-    grid-column:auto;
-    padding:16px;
-  }
-
-  .kpi.main .kpi-value{
-    font-size:34px;
-  }
-
-  .kpi-value{
-    font-size:26px;
-    word-break:break-word;
-  }
-
-  .scenario-actions{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-  }
-
-  table{
-    min-width:720px;
-  }
-
-  .card:has(table){
-    overflow-x:auto;
-    -webkit-overflow-scrolling:touch;
-  }
-
-  th, td{
-    padding:10px;
-    font-size:13px;
-  }
-
-  .num{
-    white-space:nowrap;
-  }
-}
-
-@media(max-width:520px){
-  .topnav{
-    grid-template-columns:1fr;
-  }
-
-  h1{
-    font-size:24px;
-  }
-
-  .kpi.main .kpi-value{
-    font-size:30px;
-  }
-
-  .kpi-value{
-    font-size:24px;
-  }
-}
-
-
-.print-title{display:none}
-
-
-
-
-/* Premium Design Layer */
-body{
-  background:
-    radial-gradient(circle at top left,rgba(26,107,90,.08),transparent 32%),
-    radial-gradient(circle at top right,rgba(200,245,106,.08),transparent 28%),
-    linear-gradient(180deg,rgba(244,246,249,.97),rgba(241,245,249,.99) 65%);
-}
-
-.header h1{
-  display:flex;
-  align-items:baseline;
-  gap:12px;
-  flex-wrap:wrap;
-}
-
-.topnav{
-  padding:10px 28px;
-  border:none;
-  border-radius:0;
-  border-bottom:1px solid var(--border);
-  background:rgba(255,255,255,.92);
-  backdrop-filter:blur(14px);
-}
-
-.navgroup{
-  display:flex;
-  gap:8px;
-  align-items:center;
-  flex-wrap:wrap;
-  justify-content:center;
-}
-
-.topnav .navgroup:last-child{
-  margin-left:auto;
-  justify-content:flex-end;
-}
-
-.navgroup span{
-  color:var(--muted);
-  font-size:11px;
-  text-transform:uppercase;
-  letter-spacing:.08em;
-  font-weight:bold;
-  margin-right:2px;
-}
-
-button,.btn{
-  transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
-}
-
-button:hover,.btn:hover{
-  transform:translateY(-1px);
-  box-shadow:0 10px 24px #0004;
-}
-
-.card{
-  background:var(--surface);
-  border-color:var(--border);
-}
-
-.card-title{
-  display:flex;
-  align-items:center;
-  gap:10px;
-  font-size:17px;
-  letter-spacing:-.01em;
-}
-
-.card-title:before{
-  content:"";
-  width:7px;
-  height:22px;
-  border-radius:99px;
-  background:linear-gradient(180deg,var(--primary),var(--primary-dark));
-  display:inline-block;
-}
-
-.kpi{
-  position:relative;
-  overflow:hidden;
-  border-color:var(--primary);
-}
-
-.kpi:before{
-  content:"";
-  position:absolute;
-  inset:0;
-  background:linear-gradient(135deg,rgba(26,107,90,.06),transparent 45%);
-  pointer-events:none;
-}
-
-.kpi.main{
-  border-color:var(--primary);
-  box-shadow:0 18px 50px rgba(26,107,90,.15);
-}
-
-.kpi-label{
-  text-transform:uppercase;
-  letter-spacing:.06em;
-  font-size:11px;
-}
-
-.kpi-value{
-  position:relative;
-}
-
-.field{
-  transition:border-color .15s ease, background .15s ease;
-}
-
-.field:focus-within{
-  border-color:var(--primary);
-  background:#f0faf6;
-}
-
-input:focus,select:focus,textarea:focus{
-  outline:none;
-  border-color:var(--primary);
-  box-shadow:0 0 0 3px rgba(26,107,90,.18);
-}
-
-.scenario-item{
-  transition:transform .15s ease,border-color .15s ease,background .15s ease;
-}
-
-.scenario-item:hover{
-  transform:translateY(-1px);
-  border-color:var(--primary);
-  background:#f0faf6;
-}
-
-.scenario-name{
-  font-size:15px;
-}
-
-table tr:nth-child(even) td{
-  background:rgba(244,246,249,.6);
-}
-
-table tr:hover td{
-  background:rgba(226,232,240,.6);
-}
-
-th{
-  position:sticky;
-  top:0;
-  z-index:1;
-}
-
-.num{
-  font-variant-numeric:tabular-nums;
-}
-
-.print-title{
-  border-bottom:2px solid #111;
-  padding-bottom:10px;
-}
-
-@media(max-width:900px){
-  .topnav{
-    display:block;
-    margin:0 auto;
-  }
-
-  .navgroup{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    margin-bottom:10px;
-  }
-
-  .navgroup span{
-    grid-column:1/-1;
-  }
-
-  .navgroup:last-child{
-    margin-bottom:0;
-  }
-
-  .kpis{
-    grid-template-columns:1fr 1fr;
-  }
-
-  .kpi.main,.kpi.sub{
-    grid-column:auto;
-  }
-
-  .kpi.main .kpi-value{
-    font-size:30px;
-  }
-}
-
-@media(max-width:560px){
-  .kpis{
-    grid-template-columns:1fr;
-  }
-}
-
-
-
-
-.section-divider{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  margin:24px 0 14px;
-}
-.section-divider:before,
-.section-divider:after{
-  content:"";
-  height:2px;
-  flex:1;
-  background:var(--primary);
-}
-.section-divider span{
-  color:var(--muted);
-  font-size:12px;
-  letter-spacing:.08em;
-  text-transform:uppercase;
-  font-weight:700;
-  white-space:nowrap;
-}
-
-
-
-
-/* Clean PDF Output */
-.print-summary{display:none}
-
-
-
-
-/* Final UI Polish */
-.field{
-  border-radius:18px!important;
-  padding:14px!important;
-}
-
-input,select,textarea{
-  border-radius:14px!important;
-  min-height:44px;
-}
-
-.card{
-  margin-bottom:22px;
-}
-
-.grid{
-  gap:16px!important;
-}
-
-.kpi{
-  border-radius:22px!important;
-}
-
-.kpi-label:before{
-  content:"● ";
-  color:#22c55e;
-}
-
-.kpi.main .kpi-label:before{
-  color:var(--primary);
-}
-
-.card-title{
-  margin-bottom:14px;
-}
-
-table{
-  font-size:13px!important;
-}
-
-th,td{
-  padding:9px 10px!important;
-}
-
-.card ul{
-  margin:8px 0 0 18px;
-  padding:0;
-  line-height:1.65;
-}
-
-.card li{
-  margin-bottom:5px;
-}
-
-.card h3{
-  margin:16px 0 6px;
-  color:#e5e7eb;
-  font-size:15px;
-}
-
-.card p{
-  color:var(--muted);
-  line-height:1.55;
-}
-
-.badge{
-  display:inline-block;
-  padding:5px 9px;
-  border:1px solid var(--border);
-  border-radius:999px;
-  background:rgba(244,246,249,.92);
-  color:var(--muted);
-  font-size:11px;
-  font-weight:700;
-  letter-spacing:.04em;
-  text-transform:uppercase;
-}
-
-.header .subtitle{
-  line-height:1.45;
-}
-
-@media(max-width:900px){
-  .card{
-    margin-bottom:16px;
-  }
-
-  th,td{
-    padding:8px!important;
-  }
-}
-
-
-/* UX Erweiterungen */
-.scenario-item.active{
-  border-color:var(--primary)!important;
-  background:#f0faf6!important;
-  box-shadow:0 0 0 1px rgba(26,107,90,.25),0 14px 32px rgba(26,107,90,.12);
-}
-
-.scenario-item.active .scenario-name:after{
-  content:" aktiv";
-  margin-left:8px;
-  font-size:10px;
-  text-transform:uppercase;
-  color:var(--primary);
-  border:1px solid rgba(26,107,90,.4);
-  border-radius:999px;
-  padding:3px 7px;
-}
-
-.kpi .ok,
-.ok{
-  text-shadow:none;
-}
-
-.bad{
-  text-shadow:0 0 18px #ef444444;
-}
-
-input[type=text],
-input[type=date],
-input[type=password],
-select,
-textarea{
-  font-variant-numeric:tabular-nums;
-}
-
-table{
-  border-radius:14px;
-  overflow:hidden;
-}
-
-table tr:last-child td,
-table tr:last-child th{
-  border-bottom:0;
-}
-
-
-.mt{margin-top:18px}
-.mb{margin-bottom:18px}
-@media print{
-  @page{margin:12mm}
-  body{background:white!important;color:#111!important;font-family:Arial,sans-serif!important;font-size:11px!important}
-  .no-print,.topnav,.actions,.scenario-bar,.section-divider,.footer-version,aside{display:none!important}
-  form .card{display:none!important}
-  form .grid{display:none!important}
-  form .actions{display:none!important}
-  .wrap{max-width:none!important;padding:0!important}
-  .layout{display:block!important}
-  main{width:100%!important}
-  .header{display:none!important}
-  .print-title{display:block!important;border-bottom:3px solid #111!important;padding-bottom:10px!important;margin-bottom:16px!important}
-  .print-title h1{color:#111!important;font-size:28px!important;margin:0 0 4px!important;font-weight:900!important}
-  .print-title div{color:#333!important;font-size:13px!important}
-  .kpis{display:grid!important;grid-template-columns:repeat(4,1fr)!important;gap:10px!important;margin-bottom:16px!important}
-  .kpi{background:white!important;border:2px solid #ddd!important;border-radius:10px!important;padding:14px!important;box-shadow:none!important;break-inside:avoid!important;display:block!important}
-  .kpi:before{display:none!important}
-  .kpi.main{grid-column:span 1!important;box-shadow:none!important;border-color:#999!important}
-  .kpi.sub{grid-column:span 2!important}
-  .kpi-label{color:#555!important;font-size:9px!important;text-transform:uppercase!important;letter-spacing:.06em!important;margin-bottom:6px!important;display:block!important}
-  .kpi-label:before{display:none!important}
-  .kpi-value{color:#111!important;font-size:22px!important;font-weight:900!important;display:block!important}
-  .kpi.main .kpi-value{font-size:28px!important}
-  .ok{color:#22c55e!important;text-shadow:none!important}
-  .bad{color:#991b1b!important;text-shadow:none!important}
-  .card{background:white!important;color:#111!important;border:1px solid #ddd!important;border-radius:10px!important;box-shadow:none!important;padding:14px!important;break-inside:avoid!important;margin-bottom:12px!important}
-  .card:hover{transform:none!important;box-shadow:none!important}
-  .card-title{color:#111!important;font-size:15px!important;font-weight:900!important;margin-bottom:8px!important}
-  .card-title:before{display:none!important}
-  .card-subtitle{color:#555!important;font-size:11px!important}
-  table{width:100%!important;border-collapse:collapse!important;font-size:10px!important;min-width:0!important;border-radius:0!important}
-  th{background:#f1f5f9!important;color:#111!important;border-bottom:2px solid #111!important;padding:6px 8px!important;font-weight:900!important;position:static!important}
-  td{color:#111!important;padding:5px 8px!important;border-bottom:1px solid #ddd!important}
-  tr:nth-child(even) td{background:#fafafa!important}
-  tr:hover td{background:inherit!important}
-  tr:last-child td{border-top:2px solid #111!important;font-weight:900!important;background:white!important}
-  .num{text-align:right!important;white-space:nowrap!important}
-  .card:has(table){overflow-x:visible!important}
-  button{display:none!important}
-}
-.tooltip-wrap{position:relative;display:inline-block}
-.tooltip-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.5px solid #64748b;color:#64748b;font-size:10px;font-weight:700;cursor:help;margin-left:6px;flex-shrink:0;vertical-align:middle;transition:.15s}
-.tooltip-icon:hover{border-color:var(--primary);color:var(--primary)}
-.tooltip-box{display:none;position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--primary-dark);border:1px solid var(--primary);border-radius:10px;padding:8px 12px;font-size:12px;color:#fff;white-space:nowrap;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,.4);pointer-events:none;line-height:1.5;min-width:200px;max-width:300px;white-space:normal}
-.tooltip-box:before{content:"";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:#134d42}
-.tooltip-wrap:hover .tooltip-box{display:block}
-.field label{display:flex;align-items:center}
-.footer-version{
-  max-width:1320px;
-  margin:18px auto 32px;
-  padding:0 28px;
-  color:var(--muted);
-  font-size:12px;
-  text-align:right;
-}
-
-
-
-
-/* Plausi Feldwarnungen */
-.field.warn{
-  border:2px solid #ef4444!important;
-  box-shadow:0 0 0 1px #ef444455,0 0 18px #ef444422!important;
-}
-
-
-.compare-better{color:#22c55e;font-weight:800}
-.compare-worse{color:#ef4444;font-weight:800}
-.compare-neutral{color:var(--muted);font-weight:700}
-
-
-/* PDF Report Clean */
-
-
-
-/* Premium Polish */
-body{
-  background:var(--bg)!important;
-}
-
-.card{
-  background:var(--surface)!important;
-  border:1px solid var(--border)!important;
-  box-shadow:var(--shadow)!important;
-  transition:.18s ease;
-}
-
-.card:hover{
-  transform:translateY(-1px);
-  box-shadow:
-    0 16px 40px rgba(0,0,0,.42),
-    0 0 0 1px rgba(96,165,250,.06)!important;
-}
-
-.btn{
-  border-radius:14px!important;
-  font-weight:700!important;
-  transition:.16s ease!important;
-  box-shadow:0 6px 16px rgba(0,0,0,.25);
-}
-
-.btn:hover{
-  transform:translateY(-1px);
-  box-shadow:0 10px 24px rgba(0,0,0,.34);
-}
-
-.field{
-  background:rgba(244,246,249,.95)!important;
-  border:1px solid rgba(148,163,184,.14)!important;
-  transition:.16s ease!important;
-}
-
-.field:hover{
-  border-color:rgba(96,165,250,.18)!important;
-}
-
-input,select,textarea{
-  background:#fff!important;
-  border:1px solid var(--border)!important;
-  transition:.14s ease!important;
-}
-
-input:focus,select:focus,textarea:focus{
-  border-color:var(--primary)!important;
-  box-shadow:
-    0 0 0 1px rgba(26,107,90,.2),
-    0 0 22px rgba(26,107,90,.08)!important;
-}
-
-.kpi{
-  background:var(--surface)!important;
-  border:1px solid var(--border)!important;
-  box-shadow:0 8px 30px rgba(20,33,61,.08)!important;
-}
-
-.kpi-value{
-  letter-spacing:-.03em;
-}
-
-.header{
-  margin-bottom:22px!important;
-}
-
-table{
-  overflow:hidden;
-  border-radius:14px!important;
-}
-
-th{
-  background:rgba(244,246,249,.98)!important;
-}
-
-
-/* AHV Polish */
-.ahv-gap{
-  border-color:#f97316!important;
-  box-shadow:0 0 0 1px #f9731655,0 10px 28px #f9731622!important;
-}
-
-table th{
-  position:sticky;
-  top:0;
-  z-index:2;
-}
-
-table td,table th{
-  padding-top:7px!important;
-  padding-bottom:7px!important;
-}
-
-
-
-
-/* iPhone Date Alignment */
-input[type="date"]{
-  min-height:52px!important;
-  height:52px!important;
-  display:flex!important;
-  align-items:center!important;
-  line-height:52px!important;
-  padding-top:0!important;
-  padding-bottom:0!important;
-  -webkit-appearance:none!important;
-}
-
-input[type="date"]::-webkit-date-and-time-value{
-  text-align:left;
-  min-height:52px;
-  line-height:52px!important;
-}
-
-input[readonly]{
-  display:flex;
-  align-items:center;
-}
-
-</style>
-"""
-
-SHARED_JS = '<script>\ndocument.addEventListener("DOMContentLoaded", function () {\n  function isMoneyField(input) {\n    const name = input.name || "";\n    return [\n      "expenses","ahv",\n      "pk_capital","pk2_capital",\n      "pillar3a_1","pillar3a_2","pillar3a_3","pillar3a_4","pillar3a_5",\n      "saving_3a_5",\n      "pillar3b","saving_3b",\n      "investments","saving_investments",\n      "pk_capital_today_manual","pk2_capital_today_manual",\n      "savings_account","real_estate_value","mortgage","partner_ahv"\n    ].includes(name) || name.startsWith("income_");\n  }\n\n  function cleanNumber(value) {\n    return String(value || "").replace(/\'/g, "").replace(/\\s/g, "").replace(",", ".");\n  }\n\n  function formatMoney(input) {\n    let raw = cleanNumber(input.value);\n    if (raw === "" || isNaN(Number(raw))) return;\n    let num = Math.round(Number(raw));\n    input.value = num.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, "\'");\n  }\n\n  document.querySelectorAll("input[type=\'text\']").forEach(function (input) {\n    if (!isMoneyField(input)) return;\n    formatMoney(input);\n    input.addEventListener("blur", function () { formatMoney(input); });\n    input.addEventListener("focus", function () { input.value = cleanNumber(input.value); });\n  });\n\n  document.querySelectorAll("form").forEach(function (form) {\n    form.addEventListener("submit", function () {\n      form.querySelectorAll("input[type=\'text\']").forEach(function (input) {\n        if (isMoneyField(input)) input.value = cleanNumber(input.value);\n      });\n    });\n  });\n});\n</script>'
+SHARED_JS = '<script>\ndocument.addEventListener("DOMContentLoaded", function () {\n  function isMoneyField(input) {\n    const name = input.name || "";\n    return [\n      "expenses","ahv",\n      "pk_capital","pk2_capital",\n      "pillar3a_1","pillar3a_2","pillar3a_3","pillar3a_4","pillar3a_5",\n      "saving_3a_1","saving_3a_2","saving_3a_3","saving_3a_4","saving_3a_5",\n      "pillar3b","saving_3b",\n      "investments","saving_investments",\n      "pk_capital_today_manual","pk2_capital_today_manual",\n      "savings_account","real_estate_value","mortgage","partner_ahv"\n    ].includes(name) || name.startsWith("income_");\n  }\n\n  function cleanNumber(value) {\n    return String(value || "").replace(/\'/g, "").replace(/\\s/g, "").replace(",", ".");\n  }\n\n  function formatMoney(input) {\n    let raw = cleanNumber(input.value);\n    if (raw === "" || isNaN(Number(raw))) return;\n    let num = Math.round(Number(raw));\n    input.value = num.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, "\'");\n  }\n\n  document.querySelectorAll("input[type=\'text\']").forEach(function (input) {\n    if (!isMoneyField(input)) return;\n    formatMoney(input);\n    input.addEventListener("blur", function () { formatMoney(input); });\n    input.addEventListener("focus", function () { input.value = cleanNumber(input.value); });\n  });\n\n  document.querySelectorAll("form").forEach(function (form) {\n    form.addEventListener("submit", function () {\n      form.querySelectorAll("input[type=\'text\']").forEach(function (input) {\n        if (isMoneyField(input)) input.value = cleanNumber(input.value);\n      });\n    });\n  });\n});\n</script>'
 
 LOGIN_HTML = """
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><link rel="icon" type="image/png" href="/favicon.png">
@@ -943,7 +195,7 @@ USERS_HTML = """
 <body>
 <div class="wrap">
 <div class="header"><div><h1>Benutzer (die Crew 👥)</h1><div class="subtitle">Nur Admin-ID 1 darf Benutzer verwalten.</div></div>
-<div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a></div></div>
+<div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a><a class="btn red" href="/logout" onclick="return confirm('Tschüss! Denk dran — die Pension plant sich nicht von selbst! 😄')">Feierabend 🏖️</a></div></div>
 
 <div class="card">
 <form method="post">
@@ -1039,6 +291,7 @@ def init_db():
         "expenses": "REAL DEFAULT 5500",
         "ahv": "REAL DEFAULT 0",
         "ahv_incomes_json": "TEXT DEFAULT '{}'",
+        "tax_json": "TEXT DEFAULT '{}'",
 
 
         "pk_capital_today_manual": "REAL DEFAULT 0",
@@ -1068,6 +321,24 @@ def init_db():
         "saving_3a_frequency_5": "TEXT DEFAULT 'monthly'",
         "pillar3a_return_rate": "REAL DEFAULT 4",
         "pillar3a_payout_tax_rate": "REAL DEFAULT 8",
+        "saving_3a_1": "REAL DEFAULT 0",
+        "saving_3a_frequency_1": "TEXT DEFAULT 'monthly'",
+        "saving_3a_2": "REAL DEFAULT 0",
+        "saving_3a_frequency_2": "TEXT DEFAULT 'monthly'",
+        "saving_3a_3": "REAL DEFAULT 0",
+        "saving_3a_frequency_3": "TEXT DEFAULT 'monthly'",
+        "saving_3a_4": "REAL DEFAULT 0",
+        "saving_3a_frequency_4": "TEXT DEFAULT 'monthly'",
+        "pillar3a_return_rate_1": "REAL DEFAULT 0",
+        "pillar3a_payout_tax_rate_1": "REAL DEFAULT 0",
+        "pillar3a_return_rate_2": "REAL DEFAULT 0",
+        "pillar3a_payout_tax_rate_2": "REAL DEFAULT 0",
+        "pillar3a_return_rate_3": "REAL DEFAULT 0",
+        "pillar3a_payout_tax_rate_3": "REAL DEFAULT 0",
+        "pillar3a_return_rate_4": "REAL DEFAULT 0",
+        "pillar3a_payout_tax_rate_4": "REAL DEFAULT 0",
+        "pillar3a_return_rate_5": "REAL DEFAULT 0",
+        "pillar3a_payout_tax_rate_5": "REAL DEFAULT 0",
 
         "pillar3b": "REAL DEFAULT 0",
         "saving_3b": "REAL DEFAULT 0",
@@ -1189,12 +460,17 @@ def form_data():
     sid = request.form.get("scenario_id") or None
     data["id"] = int(sid) if sid else None
 
+    existing = None
     existing_ahv_json = "{}"
     if sid:
         existing = get_scenario(sid)
         if existing and "ahv_incomes_json" in existing.keys():
             existing_ahv_json = existing["ahv_incomes_json"] or "{}"
     data["ahv_incomes_json"] = existing_ahv_json
+    existing_tax_json = "{}"
+    if existing and "tax_json" in existing.keys():
+        existing_tax_json = existing["tax_json"] or "{}"
+    data["tax_json"] = existing_tax_json
     if sid:
         existing = get_scenario(sid)
         if existing:
@@ -1208,7 +484,7 @@ def form_data():
     data["pk2_mode"] = request.form.get("pk2_mode", data["pk2_mode"])
 
     for key in DEFAULTS:
-        if key in ["name", "birth_date", "pension_date", "pk_mode", "pk2_mode", "ahv_incomes_json", "paerchen_id1", "paerchen_id2"]:
+        if key in ["name", "birth_date", "pension_date", "pk_mode", "pk2_mode", "ahv_incomes_json", "tax_json", "paerchen_id1", "paerchen_id2"]:
             continue
         if key.startswith("saving_3a_frequency_"):
             data[key] = request.form.get(key, data[key])
@@ -1288,11 +564,20 @@ def calculate(data):
     pillar3a_tax_rate = data["pillar3a_payout_tax_rate"] / 100
 
     pillar3a_accounts = [
-        {"name": "Säule 3a Konto 1", "value": data["pillar3a_1"], "saving": 0, "freq": "monthly", "years_before_pension": 5, "paid": False, "gross": 0, "tax": 0, "net": 0},
-        {"name": "Säule 3a Konto 2", "value": data["pillar3a_2"], "saving": 0, "freq": "monthly", "years_before_pension": 4, "paid": False, "gross": 0, "tax": 0, "net": 0},
-        {"name": "Säule 3a Konto 3", "value": data["pillar3a_3"], "saving": 0, "freq": "monthly", "years_before_pension": 3, "paid": False, "gross": 0, "tax": 0, "net": 0},
-        {"name": "Säule 3a Konto 4", "value": data["pillar3a_4"], "saving": 0, "freq": "monthly", "years_before_pension": 2, "paid": False, "gross": 0, "tax": 0, "net": 0},
-        {"name": "Säule 3a Konto 5", "value": data["pillar3a_5"], "saving": data["saving_3a_5"], "freq": data["saving_3a_frequency_5"], "years_before_pension": 1, "paid": False, "gross": 0, "tax": 0, "net": 0},
+        {
+            "name": f"Säule 3a Konto {i}",
+            "value": data.get(f"pillar3a_{i}", 0) or 0,
+            "saving": data.get(f"saving_3a_{i}", 0) or 0,
+            "freq": data.get(f"saving_3a_frequency_{i}", "monthly") or "monthly",
+            "return_rate": (data.get(f"pillar3a_return_rate_{i}", data["pillar3a_return_rate"]) or 0) / 100,
+            "tax_rate": (data.get(f"pillar3a_payout_tax_rate_{i}", data["pillar3a_payout_tax_rate"]) or 0) / 100,
+            "years_before_pension": 6 - i,
+            "paid": False,
+            "gross": 0,
+            "tax": 0,
+            "net": 0,
+        }
+        for i in range(1, 6)
     ]
 
     pillar3b = data["pillar3b"]
@@ -1357,14 +642,14 @@ def calculate(data):
 
         for a in pillar3a_accounts:
             if not a["paid"]:
-                a["value"] = grow_with_frequency(a["value"], a["saving"], a["freq"], pillar3a_return)
+                a["value"] = grow_with_frequency(a["value"], a["saving"], a["freq"], a.get("return_rate", pillar3a_return))
 
                 payout_year = pension.year - a["years_before_pension"]
                 if sim_year == payout_year:
                     # Auszahlung am Ende des Auszahlungsjahres:
                     # Jahresrendite wurde oben bereits gerechnet.
                     a["gross"] = a["value"]
-                    a["tax"] = round_chf(a["gross"] * pillar3a_tax_rate)
+                    a["tax"] = round_chf(a["gross"] * a.get("tax_rate", pillar3a_tax_rate))
                     a["net"] = round_chf(a["gross"] - a["tax"])
                     a["payout_year"] = payout_year
                     a["value"] = 0
@@ -1395,7 +680,7 @@ def calculate(data):
                     saving_rest = a["saving"]
 
             base = a["value"] + saving_rest
-            a["value"] = base + (base * pillar3a_return * rest_factor)
+            a["value"] = base + (base * a.get("return_rate", pillar3a_return) * rest_factor)
 
     base_3b = pillar3b + (data["saving_3b"] * rest_months)
     pillar3b = base_3b + (base_3b * pillar3b_return * rest_factor)
@@ -1409,7 +694,7 @@ def calculate(data):
     for a in pillar3a_accounts:
         if not a["paid"]:
             a["gross"] = a["value"]
-            a["tax"] = round_chf(a["gross"] * pillar3a_tax_rate)
+            a["tax"] = round_chf(a["gross"] * a.get("tax_rate", pillar3a_tax_rate))
             a["net"] = round_chf(a["gross"] - a["tax"])
             a["payout_year"] = pension.year
             a["value"] = 0
@@ -1534,9 +819,12 @@ def calculate(data):
     growth_rate = data.get("real_estate_growth_rate", 0) / 100
     amortization = data.get("mortgage_amortization_yearly", 0)
 
-    for _ in range(int(years_to_retire)):
+    for _ in range(full_years):
         real_estate_future *= (1 + growth_rate)
         mortgage_future = max(0, mortgage_future - amortization)
+    if rest_months > 0:
+        real_estate_future *= (1 + growth_rate * rest_factor)
+        mortgage_future = max(0, mortgage_future - amortization * rest_factor)
 
     real_estate_equity_future = (
         real_estate_future - mortgage_future
@@ -1663,6 +951,20 @@ def calculate(data):
         "pillar3a_today": chf(total_3a_today),
         "pillar3b_today": chf(data.get("pillar3b",0)),
         "pillar3a_pension_gross": chf(total_3a_gross),
+        "pillar3a_rows": [
+            {
+                "name": a["name"],
+                "today": chf(float(data.get(f"pillar3a_{idx}", 0) or 0)),
+                "growth": chf(a["gross"] - float(data.get(f"pillar3a_{idx}", 0) or 0)),
+                "gross": chf(a["gross"]),
+                "tax": chf(a["tax"]),
+                "net": chf(a["net"]),
+                "gross_raw": float(a["gross"]),
+                "years_before_pension": a.get("years_before_pension", 0),
+            }
+            for idx, a in enumerate(pillar3a_accounts, start=1)
+            if not (float(data.get(f"pillar3a_{idx}", 0) or 0) == 0 and a["gross"] == 0 and a["tax"] == 0 and a["net"] == 0)
+        ],
         "pillar3b_pension_gross": chf(pillar3b_gross),
         "total_pension_assets": chf(total_pension_assets),
         "total_pension_assets_pension": chf(total_pension_assets_pension),
@@ -1727,7 +1029,7 @@ HELP_HTML = """
 <body><div class="wrap">
 <div class="header">
   <div><h1>Hilfe</h1><div class="subtitle">Weil Pension komplizierter ist als gedacht 🤯</div></div>
-  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a></div>
+  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a><a class="btn red" href="/logout" onclick="return confirm('Tschüss! Denk dran — die Pension plant sich nicht von selbst! 😄')">Feierabend 🏖️</a></div>
 </div>
 
 <div class="card">
@@ -1904,7 +1206,7 @@ AHV_HTML = """
 <body><div class="wrap">
 <div class="header">
   <div><h1>AHV-Rechner</h1><div class="subtitle">Spoiler: Es wird nicht viel sein. 😅</div></div>
-  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a><a class="btn gray" target="_blank" rel="noopener" href="https://www.ahv-iv.ch/de/Formulare/Bestellung-Kontoauszug/Schweiz">Kontoauszug bestellen</a><a class="btn gray" href="/ahv">Von vorne anfangen 🙈</a></div>
+  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a><a class="btn gray" target="_blank" rel="noopener" href="https://www.ahv-iv.ch/de/Formulare/Bestellung-Kontoauszug/Schweiz">Kontoauszug bestellen</a><a class="btn gray" href="/ahv">Von vorne anfangen 🙈</a><a class="btn red" href="/logout" onclick="return confirm('Tschüss! Denk dran — die Pension plant sich nicht von selbst! 😄')">Feierabend 🏖️</a></div>
 </div>
 
 <div class="card" style="border-color:#2563eb">
@@ -1969,7 +1271,7 @@ AHV_HTML = """
     {% else %}
     <input type="hidden" name="ahv_month_raw" value="{{ result.ahv_month_raw }}">
     {% endif %}
-    <button type="submit" style="background:#22c55e;border:0;border-radius:12px;color:white;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer">AHV-Rente ins Haupttool übernehmen</button>
+    <button type="submit" style="background:#1a6b5a;border:0;border-radius:12px;color:white;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer">AHV-Rente ins Haupttool übernehmen</button>
   </form>
   {% endif %}
 </div>
@@ -1992,9 +1294,6 @@ AHV_HTML = """
     </div>
   </div>
   <div class="card mt">
-    
-</div>
-
     <table>
       <tr>
         <th colspan="3" style="font-size:18px;text-align:left;border-right:4px solid #64748b">AHV-pflichtige Einkommen</th>
@@ -2213,7 +1512,7 @@ PAERCHEN_HTML = """
 <body><div class="wrap">
 <div class="header">
   <div><h1>Pärchen-Übersicht</h1><div class="subtitle">Doppelt hält besser — auch bei der Altersvorsorge! 👫</div></div>
-  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a></div>
+  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a><a class="btn red" href="/logout" onclick="return confirm('Tschüss! Denk dran — die Pension plant sich nicht von selbst! 😄')">Feierabend 🏖️</a></div>
 </div>
 
 <div class="card">
@@ -2577,7 +1876,7 @@ ACCOUNT_HTML = """
 <body><div class="wrap">
 <div class="header">
   <div><h1>Mein Konto (wer bin ich und was will ich?) 🤔</h1><div class="subtitle">Benutzername und Passwort ändern.</div></div>
-  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a></div>
+  <div class="topnav"><a class="btn gray" href="/{% if scenario_id %}?id={{ scenario_id }}{% endif %}">Zurück</a><a class="btn red" href="/logout" onclick="return confirm('Tschüss! Denk dran — die Pension plant sich nicht von selbst! 😄')">Feierabend 🏖️</a></div>
 </div>
 
 {% if message %}<div class="card mb"><div class="card-title">{{ message }}</div></div>{% endif %}
@@ -2774,6 +2073,41 @@ def home():
 
         result = calculate(data)
 
+    # Effektiven Steuersatz je Auszahlungsjahr aus tax_json in Säule 3a (1..5) übernehmen
+    try:
+        _tj = _estv_json.loads(data.get("tax_json") or "{}")
+        _by_year = {
+            int(r["year"]): round(float(r["rate"]), 2)
+            for r in (_tj.get("tax_result", {}).get("by_year") or [])
+            if "year" in r and "rate" in r
+        }
+        _items = _tj.get("items") or {}
+        _p_year = int(str(data.get("pension_date") or "2044")[:4])
+        for _i in range(1, 6):
+            _yr = None
+            _it = _items.get(f"3a_{_i}") or _items.get(f"p3a_{_i}") or _items.get(f"pillar3a_{_i}")
+            if isinstance(_it, dict) and _it.get("year"):
+                _yr = int(_it["year"])
+            else:
+                _yr = _p_year - (6 - _i)
+            if _yr in _by_year:
+                data[f"pillar3a_payout_tax_rate_{_i}"] = _by_year[_yr]
+        # PK & Kader-PK ebenfalls aus by_year übernehmen
+        for _pk_field, _keys in [
+            ("pk_payout_tax_rate", ("pk", "pk1", "pk_capital")),
+            ("pk2_payout_tax_rate", ("pk2", "pk2_capital", "kader")),
+        ]:
+            _yr = _p_year
+            for _k in _keys:
+                _it = _items.get(_k)
+                if isinstance(_it, dict) and _it.get("year"):
+                    _yr = int(_it["year"])
+                    break
+            if _yr in _by_year:
+                data[_pk_field] = _by_year[_yr]
+    except Exception:
+        pass
+
     return render_template("index.html",
         data=data,
         result=result,
@@ -2790,7 +2124,7 @@ def home():
 
 
 
-@app.route("/duplicate/<int:sid>")
+@app.route("/duplicate/<int:sid>", methods=["POST"])
 def duplicate(sid):
     if not require_login():
         return redirect(url_for("login"))
@@ -2820,7 +2154,7 @@ def rename(sid):
     return redirect(url_for("home", id=sid))
 
 
-@app.route("/delete/<int:sid>")
+@app.route("/delete/<int:sid>", methods=["POST"])
 def delete(sid):
     if not require_login():
         return redirect(url_for("login"))
@@ -2834,6 +2168,306 @@ def delete(sid):
 @app.route('/favicon.png')
 def favicon_png():
     return send_from_directory('/opt/pension-app', 'favicon.png', mimetype='image/png')
+
+# __main__ Block ans Dateiende verschoben
+
+
+# --- ESTV Kapitalbezugssteuer (/kapitalsteuer) ---
+import urllib.request as _urllib_req
+import json as _estv_json
+
+ESTV_BASE_URL = "https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV"
+
+def _estv_post(endpoint, payload, timeout=10):
+    url = f"{ESTV_BASE_URL}/{endpoint}"
+    body = _estv_json.dumps(payload).encode("utf-8")
+    req = _urllib_req.Request(
+        url,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; PensionTool/2027.1)",
+        },
+        method="POST",
+    )
+    with _urllib_req.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    parsed = _estv_json.loads(raw)
+    return parsed.get("response")
+
+def estv_search_location(query, tax_year=2027):
+    q = str(query or "").strip()
+    if not q:
+        return None, "Bitte Gemeinde oder PLZ eingeben."
+    try:
+        resp = _estv_post("API_searchLocation", {"Search": q, "Language": 1, "TaxYear": int(tax_year)})
+    except Exception as e:
+        return None, f"ESTV-Ortssuche nicht erreichbar: {e}"
+    if not resp or not isinstance(resp, list):
+        return None, f"Keine Gemeinde gefunden fuer '{q}'."
+    loc = resp[0]
+    return {
+        "id": loc.get("TaxLocationID"),
+        "zip": loc.get("ZipCode", ""),
+        "city": loc.get("City", ""),
+        "canton": loc.get("Canton", ""),
+    }, None
+
+def estv_calc_capital_tax(tax_location_id, capital_amount, tax_year=2027, relationship=1, confession1=5, age=65):
+    payload = {
+        "TaxYear": int(tax_year),
+        "TaxGroupID": int(tax_location_id),
+        "Relationship": int(relationship),
+        "Confession1": int(confession1),
+        "Confession2": int(confession1) if int(relationship) == 2 else 0,
+        "NumberOfChildren": 0,
+        "Gender": 1,
+        "AgeAtPayment": int(age),
+        "Capital": int(round(float(capital_amount))),
+    }
+    try:
+        resp = _estv_post("API_calculateManyCapitalTaxes", payload)
+    except Exception as e:
+        return None, f"ESTV-Berechnung fehlgeschlagen: {e}"
+    if isinstance(resp, list) and resp:
+        resp = resp[0]
+    if not resp or not isinstance(resp, dict):
+        return None, "Unerwartete Antwort von der ESTV-API."
+    fed = float(resp.get("TaxFed", 0) or resp.get("IncomeSimpleTaxFed", 0) or 0)
+    canton = float(resp.get("TaxCanton", 0) or 0)
+    city = float(resp.get("TaxCity", 0) or 0)
+    church = float(resp.get("TaxChurch", 0) or 0)
+    total = float(resp.get("TaxTotal", 0) or (fed + canton + city + church))
+    return {
+        "fed": fed,
+        "canton": canton,
+        "city": city,
+        "church": church,
+        "total": total,
+        "raw": resp,
+    }, None
+
+
+
+def sync_estv_rates_to_scenario(scenario_id, tax_payload):
+    """Schreibt die berechneten ESTV-Jahressätze sofort in die Szenario-Spalten."""
+    if not scenario_id or not isinstance(tax_payload, dict):
+        return
+    try:
+        by_year = {
+            int(r["year"]): round(float(r["rate"]), 2)
+            for r in (tax_payload.get("tax_result", {}).get("by_year") or [])
+            if "year" in r and "rate" in r
+        }
+        if not by_year:
+            return
+        items = tax_payload.get("items") or {}
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT pension_date FROM scenarios WHERE id=? AND user_id=?", (scenario_id, current_user_id())).fetchone()
+        if not row:
+            conn.close()
+            return
+        p_year = int(str(row["pension_date"] or "2044")[:4])
+        updates = {}
+        for i in range(1, 6):
+            it = items.get(f"3a_{i}") or items.get(f"p3a_{i}") or items.get(f"pillar3a_{i}")
+            yr = int(it["year"]) if isinstance(it, dict) and it.get("year") else (p_year - (6 - i))
+            if yr in by_year:
+                updates[f"pillar3a_payout_tax_rate_{i}"] = by_year[yr]
+        for pk_field, keys in [
+            ("pk_payout_tax_rate", ("pk", "pk1", "pk_capital")),
+            ("pk2_payout_tax_rate", ("pk2", "pk2_capital", "kader")),
+        ]:
+            yr = p_year
+            for k in keys:
+                it = items.get(k)
+                if isinstance(it, dict) and it.get("year"):
+                    yr = int(it["year"])
+                    break
+            if yr in by_year:
+                updates[pk_field] = by_year[yr]
+        if updates:
+            set_clause = ", ".join(f"{k}=?" for k in updates.keys())
+            conn.execute(
+                f"UPDATE scenarios SET {set_clause} WHERE id=? AND user_id=?",
+                (*updates.values(), scenario_id, current_user_id()),
+            )
+            conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+def save_tax_to_scenario(scenario_id, payload):
+    if not scenario_id:
+        return
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "UPDATE scenarios SET tax_json=? WHERE id=? AND user_id=?",
+        (_estv_json.dumps(payload, ensure_ascii=False), scenario_id, current_user_id()),
+    )
+    conn.commit()
+    sync_estv_rates_to_scenario(scenario_id, payload)
+    conn.close()
+
+def load_tax_from_scenario(scenario_id):
+    if not scenario_id:
+        return {}
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    row = conn.execute("SELECT tax_json FROM scenarios WHERE id=?", (scenario_id,)).fetchone()
+    conn.close()
+    if not row or "tax_json" not in row.keys():
+        return {}
+    try:
+        return _estv_json.loads(row["tax_json"] or "{}")
+    except Exception:
+        return {}
+
+@app.route("/kapitalsteuer", methods=["GET", "POST"])
+def kapitalsteuer_page():
+    if not require_login():
+        return redirect(url_for("login"))
+    scenario_id = request.args.get("id") or request.form.get("scenario_id")
+    scenario = get_scenario(scenario_id) if scenario_id else None
+    if not scenario:
+        scenarios = get_scenarios()
+        if scenarios:
+            scenario = get_scenario(scenarios[0]["id"])
+            scenario_id = scenario["id"] if scenario else None
+
+    data = dict(DEFAULTS)
+    if scenario:
+        for k in data.keys():
+            if k in scenario.keys() and scenario[k] is not None:
+                data[k] = scenario[k]
+
+    birth = parse_date(data["birth_date"], DEFAULTS["birth_date"])
+    pension = ordinary_pension_date(birth)
+    p_year = pension.year
+    p_age = int(round(years_between(birth, pension)))
+
+    calc_res = calculate(data)
+    p3a_map = {r["name"]: r for r in calc_res.get("pillar3a_rows", [])}
+    default_items = [
+        {"key": "pk", "label": "Pensionskasse (Säule 2)", "year": p_year, "amount": float(data.get("pk_capital", 0) or 0), "checked": float(data.get("pk_capital", 0) or 0) > 0},
+        {"key": "pk2", "label": "Kader-Pensionskasse", "year": p_year, "amount": float(data.get("pk2_capital", 0) or 0), "checked": float(data.get("pk2_capital", 0) or 0) > 0},
+        {"key": "3a_1", "label": "Säule 3a Konto 1", "year": p_year - 5, "amount": float(p3a_map.get("Säule 3a Konto 1", {}).get("gross_raw", data.get("pillar3a_1", 0) or 0)), "checked": float(p3a_map.get("Säule 3a Konto 1", {}).get("gross_raw", data.get("pillar3a_1", 0) or 0)) > 0},
+        {"key": "3a_2", "label": "Säule 3a Konto 2", "year": p_year - 4, "amount": float(p3a_map.get("Säule 3a Konto 2", {}).get("gross_raw", data.get("pillar3a_2", 0) or 0)), "checked": float(p3a_map.get("Säule 3a Konto 2", {}).get("gross_raw", data.get("pillar3a_2", 0) or 0)) > 0},
+        {"key": "3a_3", "label": "Säule 3a Konto 3", "year": p_year - 3, "amount": float(p3a_map.get("Säule 3a Konto 3", {}).get("gross_raw", data.get("pillar3a_3", 0) or 0)), "checked": float(p3a_map.get("Säule 3a Konto 3", {}).get("gross_raw", data.get("pillar3a_3", 0) or 0)) > 0},
+        {"key": "3a_4", "label": "Säule 3a Konto 4", "year": p_year - 2, "amount": float(p3a_map.get("Säule 3a Konto 4", {}).get("gross_raw", data.get("pillar3a_4", 0) or 0)), "checked": float(p3a_map.get("Säule 3a Konto 4", {}).get("gross_raw", data.get("pillar3a_4", 0) or 0)) > 0},
+        {"key": "3a_5", "label": "Säule 3a Konto 5", "year": p_year - 1, "amount": float(p3a_map.get("Säule 3a Konto 5", {}).get("gross_raw", data.get("pillar3a_5", 0) or 0)), "checked": float(p3a_map.get("Säule 3a Konto 5", {}).get("gross_raw", data.get("pillar3a_5", 0) or 0)) > 0},
+    ]
+
+    saved_tax = load_tax_from_scenario(scenario_id) if scenario_id else {}
+    saved_form = saved_tax.get("form", {}) if isinstance(saved_tax, dict) else {}
+    saved_items = saved_tax.get("items", {}) if isinstance(saved_tax, dict) else {}
+
+    if request.method == "GET" and saved_items:
+        for it in default_items:
+            st = saved_items.get(it["key"])
+            if isinstance(st, dict):
+                if "year" in st:
+                    it["year"] = st["year"]
+                if "checked" in st:
+                    it["checked"] = bool(st["checked"])
+
+    form_state = {
+        "gemeinde": request.form.get("gemeinde", "").strip() if request.method == "POST" else saved_form.get("gemeinde", ""),
+        "tax_year": request.form.get("tax_year", saved_form.get("tax_year", "2027")),
+        "relationship": request.form.get("relationship", saved_form.get("relationship", "1")),
+        "confession1": request.form.get("confession1", saved_form.get("confession1", "5")),
+        "age": request.form.get("age", saved_form.get("age", str(p_age))),
+    }
+
+    error = None
+    location = saved_tax.get("location") if request.method == "GET" else None
+    tax_result = saved_tax.get("tax_result") if request.method == "GET" else None
+
+    if request.method == "POST":
+        updated_items = []
+        grouped = {}
+        total_cap = 0.0
+        for it in default_items:
+            k = it["key"]
+            checked = request.form.get(f"inc_{k}") == "1"
+            try:
+                yr = int(request.form.get(f"yr_{k}", it["year"]))
+            except ValueError:
+                yr = it["year"]
+            amt = float(it["amount"] or 0)
+            updated_items.append({"key": k, "label": it["label"], "year": yr, "amount": amt, "checked": checked})
+            if checked and amt > 0:
+                grouped[yr] = grouped.get(yr, 0.0) + amt
+                total_cap += amt
+        default_items = updated_items
+
+        loc, loc_err = estv_search_location(form_state["gemeinde"], form_state["tax_year"])
+        if loc_err:
+            error = loc_err
+        elif not grouped:
+            error = "Bitte mindestens eine Säule mit einem Betrag > 0 auswählen."
+        else:
+            location = loc
+            sum_fed = sum_canton = sum_city = sum_church = sum_total = 0.0
+            by_year = []
+            for yr in sorted(grouped.keys()):
+                cap_yr = grouped[yr]
+                res, calc_err = estv_calc_capital_tax(
+                    loc["id"],
+                    cap_yr,
+                    tax_year=form_state["tax_year"],
+                    relationship=form_state["relationship"],
+                    confession1=form_state["confession1"],
+                    age=form_state["age"],
+                )
+                if calc_err:
+                    error = calc_err
+                    break
+                sum_fed += res["fed"]
+                sum_canton += res["canton"]
+                sum_city += res["city"]
+                sum_church += res["church"]
+                sum_total += res["total"]
+                by_year.append({
+                    "year": yr,
+                    "amount": cap_yr,
+                    "total": res["total"],
+                    "rate": (res["total"] / cap_yr * 100.0) if cap_yr > 0 else 0.0,
+                })
+            if not error:
+                tax_result = {
+                    "fed": sum_fed,
+                    "canton": sum_canton,
+                    "city": sum_city,
+                    "church": sum_church,
+                    "total": sum_total,
+                    "rate": (sum_total / total_cap * 100.0) if total_cap > 0 else 0.0,
+                    "by_year": by_year,
+                }
+
+    if request.method == "POST" and not error and tax_result and scenario_id:
+        save_tax_to_scenario(scenario_id, {
+            "form": form_state,
+            "location": location,
+            "tax_result": tax_result,
+            "items": {
+                it["key"]: {"year": it["year"], "checked": it["checked"]}
+                for it in default_items
+            },
+        })
+
+    return render_template(
+        "kapitalsteuer.html",
+        scenario_id=scenario_id,
+        form=form_state,
+        items=default_items,
+        location=location,
+        tax_result=tax_result,
+        error=error,
+        chf=chf,
+    )
 
 if __name__ == "__main__":
     init_db()

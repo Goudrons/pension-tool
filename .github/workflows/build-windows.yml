@@ -22,7 +22,7 @@ jobs:
           python -c "from PIL import Image; img = Image.open('favicon.png'); img.save('favicon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
       - name: Build EXE with PyInstaller
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name "Schweizer-Pension-Tool" --icon "favicon.ico" --add-data "templates;templates" --add-data "favicon.png;." --add-data "apple-touch-icon.png;." --add-data "favicon_small.png;." desktop.py
+          pyinstaller --noconfirm --clean --onefile --windowed --name "Schweizer-Pension-Tool" --icon "favicon.ico" --add-data "templates;templates" --add-data "static;static" --add-data "favicon.png;." --add-data "apple-touch-icon.png;." --add-data "favicon_small.png;." desktop.py
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
